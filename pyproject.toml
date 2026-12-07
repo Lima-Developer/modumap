@@ -1,0 +1,48 @@
+[project]
+name = "modumap"
+version = "1.0.0.dev0"
+description = "Mapeia repositórios Python monolíticos em contextos de domínio e sugere um plano de modularização."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Lima-Developer" }]
+keywords = ["python", "modularization", "monolith", "bounded-context", "ast", "code-map", "ai-agents"]
+dependencies = [
+    "networkx>=3.2",
+    "rich>=13.7",
+]
+
+[project.urls]
+Homepage = "https://github.com/Lima-Developer/modumap"
+Issues = "https://github.com/Lima-Developer/modumap/issues"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+[project.scripts]
+modumap = "modumap.cli:main"
+
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/modumap"]
+artifacts = ["src/modumap/web_dist/**"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/modumap", "README.md", "LICENSE", "CHANGELOG.md", "pyproject.toml"]
+artifacts = ["src/modumap/web_dist/**"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
