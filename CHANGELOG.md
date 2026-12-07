@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0.dev1 (snapshot) · 2026-12-02
+
+- `modumap agents --write` cria ou atualiza um bloco marcado no `AGENTS.md` da raiz (idempotente, preserva o resto do arquivo). `--file` escolhe outro arquivo (ex.: `CLAUDE.md`) e `--remove` tira o bloco.
+- Documentação do que é `<símbolo>` (função, classe, método, variável de módulo ou arquivo, com exemplos e ids `módulo:nome`) no README, no bloco do `AGENTS.md` e no `--help` da CLI.
+
 ## 1.0.0.dev0 (snapshot) · 2026-12-02
 
 Primeira snapshot pública.

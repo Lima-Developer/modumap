@@ -17,14 +17,14 @@ Requer o [uv](https://docs.astral.sh/uv/). Ele baixa um Python compatível (3.11
 curl -LsSf https://astral.sh/uv/install.sh | sh      # ou: brew install uv
 
 # 2. modumap, fixado na release
-uv tool install "git+https://github.com/Lima-Developer/modumap@v1.0.0.dev0"
+uv tool install "git+https://github.com/Lima-Developer/modumap@v1.0.0.dev1"
 
 modumap --version
 ```
 
 Para atualizar para outra release, troque a tag e use `--reinstall`. Para remover: `uv tool uninstall modumap`.
 
-> **Versão:** `1.0.0.dev0` é a primeira snapshot (pré-release) da 1.0.0. O Python não aceita o sufixo `-SNAPSHOT` (PEP 440); `.devN` é o equivalente.
+> **Versão:** `1.0.0.devN` são snapshots (pré-releases) da 1.0.0. O Python não aceita o sufixo `-SNAPSHOT` (PEP 440); `.devN` é o equivalente.
 
 ## Uso
 
@@ -48,9 +48,26 @@ modumap plan               # passos da modularização; modumap plan 3 detalha o
 | `modumap files` | Arquivos ordenados por mistura de contextos. |
 | `modumap plan [n]` | Plano completo ou um passo. |
 | `modumap serve [--port N]` | Painel local. |
-| `modumap agents` | Bloco de instruções para colar em AGENTS.md / CLAUDE.md / steering. |
+| `modumap agents [--write] [--file F] [--remove]` | Imprime as instruções para agentes. Com `--write`, cria ou atualiza um bloco marcado no `AGENTS.md` da raiz, sem tocar no resto do arquivo. |
 
-Todos os comandos aceitam `-C <repo>`, `--out <dir>` e `--json`. Os símbolos podem ser passados pelo nome (`create_order`), pelo qualname (`OrderService.submit`) ou pelo id (`main:create_order`).
+Todos os comandos aceitam `-C <repo>`, `--out <dir>` e `--json`.
+
+### O que é `<símbolo>`
+
+É qualquer coisa definida no código que o modumap mapeou: um arquivo, uma classe, uma função, um método ou uma variável de módulo. Você passa o nome, do jeito que aparece no código.
+
+| Você quer consultar | Exemplo de `<símbolo>` | Exemplo de comando |
+|---|---|---|
+| Uma função | `create_order` | `modumap callers create_order` |
+| Uma classe | `OrderService` | `modumap impact OrderService` |
+| Um método | `OrderService.submit` (ou só `submit`, se for único) | `modumap callees OrderService.submit` |
+| Uma variável de módulo (constante, instância) | `_VALID_ACTIONS` | `modumap callers _VALID_ACTIONS` |
+| Um arquivo, pelo caminho | `src/main.py` | `modumap impact src/main.py` |
+| Um arquivo, pelo nome de módulo Python | `services.orders` | `modumap callers services.orders` |
+
+Quando o nome existe em mais de um lugar (por exemplo, `logger` ou `__init__`), o comando lista as opções com o **id completo** no formato `módulo:nome`, como `main:logger` ou `services.orders:OrderService.__init__`. Use esse id para ser exato. O mesmo vale quando um nome coincide com um arquivo: `config` é o arquivo `config.py`; a variável `config` dentro de `main.py` é `main:config`.
+
+Se você não sabe o nome exato, comece por `modumap query "palavras"`. O `query` aceita texto livre (não um símbolo) e devolve os ids prontos para usar nos outros comandos.
 
 ## Uso por agentes
 
@@ -58,9 +75,16 @@ O modumap não depende de modelo nem de IDE. Qualquer agente com acesso ao termi
 
 1. ler `.modumap/REPORT.md`, uma visão curta dos contextos e entrypoints;
 2. chamar a CLI com `--json` para perguntas pontuais;
-3. rodar `modumap impact <símbolo>` antes de mover ou renomear algo.
+3. rodar `modumap impact <símbolo>` antes de mover ou renomear algo (veja [o que é `<símbolo>`](#o-que-é-símbolo)).
 
-`modumap agents` imprime as instruções prontas para colar no AGENTS.md, CLAUDE.md ou num steering do Kiro.
+```bash
+modumap analyze
+modumap agents --write      # cria/atualiza o bloco do modumap no AGENTS.md da raiz
+```
+
+O `AGENTS.md` é o padrão aberto lido pela maioria dos agentes (Codex, Cursor, GitHub Copilot, Claude Code, entre outros), então um único arquivo serve para qualquer modelo. O comando só mexe no trecho entre `<!-- modumap:start -->` e `<!-- modumap:end -->`; rodar de novo atualiza o bloco, e `--remove` tira.
+
+Para ferramentas que leem outro arquivo, use `--file`: `modumap agents --write --file CLAUDE.md` ou `--file GEMINI.md`. Se um `CLAUDE.md` ou `GEMINI.md` existir e não citar o `AGENTS.md`, o comando avisa.
 
 ## Artefatos (`.modumap/`)
 

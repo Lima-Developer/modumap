@@ -856,16 +856,75 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_agents(args: argparse.Namespace) -> int:
-    from modumap.report import agents_snippet
+AGENT_SPECIFIC_FILES = ("CLAUDE.md", "GEMINI.md")
 
-    sys.stdout.write(agents_snippet())
+
+def _out_rel(repo: Path, out: Path) -> str:
+    try:
+        return out.relative_to(repo).as_posix() or "."
+    except ValueError:
+        return out.as_posix()
+
+
+def cmd_agents(args: argparse.Namespace) -> int:
+    from modumap.report import agents_snippet, remove_agents_block, upsert_agents_block
+
+    repo, out = _paths(args)
+    snippet = agents_snippet(_out_rel(repo, out))
+    if not (args.write or args.remove):
+        sys.stdout.write(snippet)
+        return 0
+    if not repo.is_dir():
+        err.print(Text(f"Diretório não encontrado: {repo}", style=CORAL))
+        return 1
+    target = (repo / args.file) if args.file else repo / "AGENTS.md"
+    if args.remove:
+        removed = remove_agents_block(target)
+        if args.json:
+            dump({"file": str(target), "status": "removed" if removed else "not_found"})
+        else:
+            msg = "bloco do modumap removido de" if removed else "nenhum bloco do modumap em"
+            console.print(
+                Text.assemble(
+                    ("  ✓ " if removed else "  · ", GREEN if removed else MUTED),
+                    (f"{msg} ", ""),
+                    (str(target.relative_to(repo)), "bold"),
+                )
+            )
+        return 0
+    status = upsert_agents_block(target, snippet)
+    if args.json:
+        dump({"file": str(target), "status": status})
+        return 0
+    labels = {"created": "criado", "updated": "atualizado", "unchanged": "já estava atualizado"}
+    console.print(
+        Text.assemble(("  ✓ ", GREEN), (str(target.relative_to(repo)), "bold"), (f" {labels[status]}", MUTED))
+    )
+    if not (out / "REPORT.md").is_file():
+        console.print(Text("  · rode `modumap analyze` para gerar os arquivos que o bloco referencia", style=AMBER))
+    if not args.file:
+        for name in AGENT_SPECIFIC_FILES:
+            other = repo / name
+            if other.is_file() and "AGENTS.md" not in other.read_text("utf-8", errors="replace"):
+                console.print(
+                    Text(
+                        f"  · {name} existe e não menciona AGENTS.md: adicione a linha `@AGENTS.md` nele "
+                        "ou rode `modumap agents --write --file " + name + "`",
+                        style=AMBER,
+                    )
+                )
     return 0
 
 
 # ---------------------------------------------------------------------------
 # parser
 # ---------------------------------------------------------------------------
+SYMBOL_HELP = (
+    "função, classe, método, variável de módulo ou arquivo. Ex.: create_order, OrderService, "
+    "OrderService.submit, _VALID_ACTIONS, src/main.py, services.orders, main:logger (id completo)"
+)
+
+
 def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("-C", "--repo", help="raiz do repositório (padrão: diretório atual)")
@@ -884,7 +943,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_analyze)
 
     p = sub.add_parser("query", parents=[common], help="busca símbolos e contextos")
-    p.add_argument("text", nargs="+")
+    p.add_argument(
+        "text", nargs="+", metavar="texto", help="texto livre (palavras do nome, docstring, caminho ou contexto)"
+    )
     p.add_argument("--limit", type=int, default=15)
     p.add_argument("--tests", action="store_true", help="incluir símbolos de teste")
     p.set_defaults(func=cmd_query)
@@ -895,17 +956,17 @@ def build_parser() -> argparse.ArgumentParser:
         ("callees", cmd_callees, "o que um símbolo usa"),
     ):
         p = sub.add_parser(name, parents=[common], help=helptext)
-        p.add_argument("symbol")
+        p.add_argument("symbol", metavar="símbolo", help=SYMBOL_HELP)
         p.set_defaults(func=func)
 
     p = sub.add_parser("impact", parents=[common], help="o que é afetado se o símbolo mudar")
-    p.add_argument("symbol")
+    p.add_argument("symbol", metavar="símbolo", help=SYMBOL_HELP)
     p.add_argument("--depth", type=int, default=4)
     p.set_defaults(func=cmd_impact)
 
     p = sub.add_parser("path", parents=[common], help="caminho de dependência entre dois símbolos")
-    p.add_argument("source")
-    p.add_argument("target")
+    p.add_argument("source", metavar="origem", help=SYMBOL_HELP)
+    p.add_argument("target", metavar="destino", help="outro símbolo, no mesmo formato")
     p.set_defaults(func=cmd_path)
 
     p = sub.add_parser("context", parents=[common], help="lista contextos ou detalha um")
@@ -925,7 +986,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-open", action="store_true", help="não abrir o navegador")
     p.set_defaults(func=cmd_serve)
 
-    p = sub.add_parser("agents", help="imprime instruções para AGENTS.md / CLAUDE.md / steering")
+    p = sub.add_parser("agents", parents=[common], help="instruções para agentes (imprime ou grava no AGENTS.md)")
+    p.add_argument("--write", action="store_true", help="cria/atualiza o bloco do modumap no AGENTS.md da raiz")
+    p.add_argument("--remove", action="store_true", help="remove o bloco do modumap do arquivo")
+    p.add_argument("--file", help="arquivo alvo relativo à raiz (padrão: AGENTS.md; ex.: CLAUDE.md, GEMINI.md)")
     p.set_defaults(func=cmd_agents)
     return parser
 

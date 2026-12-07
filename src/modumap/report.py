@@ -127,17 +127,27 @@ _CLI_HELP = [
     "modumap context [id]             # contextos e fronteiras",
     "modumap plan [passo]             # plano de modularização",
     "  (adicione --json para saída estruturada)",
+    "",
+    "<símbolo> = nome de função, classe, método, variável de módulo ou arquivo, como aparece no código:",
+    "  create_order · OrderService · OrderService.submit · _VALID_ACTIONS · src/main.py · services.orders",
+    "  Se o nome for ambíguo, o comando lista os ids completos (módulo:nome, ex.: main:logger); use um deles.",
+    '  Sem saber o nome? `modumap query "palavras"` devolve os ids.',
 ]
 
 
-def agents_snippet() -> str:
+AGENTS_START = "<!-- modumap:start -->"
+AGENTS_END = "<!-- modumap:end -->"
+
+
+def agents_snippet(out_rel: str = ".modumap") -> str:
     return "\n".join(
         [
             "## Navegação do código (modumap)",
             "",
-            "Este repositório tem um mapa de relações em `.modumap/`. Antes de buscar com grep:",
+            f"Este repositório tem um mapa de relações em `{out_rel}/`. Antes de buscar com grep:",
             "",
-            "1. Leia `.modumap/REPORT.md` para ver os contextos de domínio e onde ficam os entrypoints.",
+            f"1. Leia `{out_rel}/REPORT.md` para ver os contextos de domínio e onde ficam os entrypoints. "
+            f"O plano de modularização está em `{out_rel}/MODULARIZATION_PLAN.md`.",
             "2. Use a CLI para perguntas pontuais (todas aceitam `--json`):",
             "",
             "```",
@@ -146,9 +156,46 @@ def agents_snippet() -> str:
             "",
             "3. Antes de mover ou renomear algo, rode `modumap impact <símbolo>`.",
             "4. Depois de mudanças estruturais, rode `modumap analyze` para atualizar o mapa.",
+            "5. Se `modumap` não estiver instalado, leia os arquivos acima diretamente.",
             "",
         ]
     )
+
+
+def upsert_agents_block(path: Path, snippet: str) -> str:
+    """Insert or replace the modumap block in ``path``. Returns created | updated | unchanged.
+
+    Only the text between the modumap markers is touched; the rest of the file is preserved.
+    """
+    block = f"{AGENTS_START}\n{snippet.rstrip()}\n{AGENTS_END}\n"
+    if not path.exists():
+        path.write_text(f"# AGENTS.md\n\n{block}", "utf-8")
+        return "created"
+    text = path.read_text("utf-8")
+    start, end = text.find(AGENTS_START), text.find(AGENTS_END)
+    if start != -1 and end > start:
+        new = text[:start] + block + text[end + len(AGENTS_END) :].lstrip("\n")
+    else:
+        new = text.rstrip("\n") + "\n\n" + block
+    if new == text:
+        return "unchanged"
+    path.write_text(new, "utf-8")
+    return "updated"
+
+
+def remove_agents_block(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    text = path.read_text("utf-8")
+    start, end = text.find(AGENTS_START), text.find(AGENTS_END)
+    if start == -1 or end < start:
+        return False
+    new = (text[:start].rstrip("\n") + "\n" + text[end + len(AGENTS_END) :].lstrip("\n")).strip("\n")
+    if new in ("", "# AGENTS.md"):
+        path.unlink()
+    else:
+        path.write_text(new + "\n", "utf-8")
+    return True
 
 
 def render_plan(result: AnalysisResult) -> str:

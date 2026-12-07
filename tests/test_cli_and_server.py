@@ -86,3 +86,26 @@ def test_server_serves_only_whitelisted_data(server):
     with pytest.raises(urllib.error.HTTPError) as exc:
         urllib.request.urlopen(req)
     assert exc.value.code == 405
+
+
+def test_agents_write_is_idempotent_and_preserves_content(monolith, capsys):
+    agents = monolith / "AGENTS.md"
+    agents.write_text("# Regras do time\n\nUse ruff.\n", "utf-8")
+    assert cli.main(["agents", "--write", "-C", str(monolith)]) == 0
+    first = agents.read_text()
+    assert first.startswith("# Regras do time") and "Use ruff." in first
+    assert first.count("<!-- modumap:start -->") == 1 and ".modumap/REPORT.md" in first
+    capsys.readouterr()
+    assert cli.main(["agents", "--write", "-C", str(monolith), "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "unchanged"
+    assert agents.read_text() == first
+    assert cli.main(["agents", "--remove", "-C", str(monolith)]) == 0
+    assert agents.read_text() == "# Regras do time\n\nUse ruff.\n"
+
+
+def test_agents_write_creates_file_and_remove_deletes_it(monolith):
+    agents = monolith / "AGENTS.md"
+    assert cli.main(["agents", "--write", "-C", str(monolith)]) == 0
+    assert agents.is_file()
+    assert cli.main(["agents", "--remove", "-C", str(monolith)]) == 0
+    assert not agents.exists()
